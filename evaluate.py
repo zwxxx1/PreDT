@@ -1,18 +1,20 @@
 import pandas as pd
 import torch
+from pathlib import Path
 from torch.utils.data import DataLoader
 from DataLoader import MutationDataset, collate_fn
 from model import GraphEdgeNet
-from Evaluate import evaluate
+from Eval import evaluate
 from utils import set_seed
 
 # ==========================================================
 # 1. Global Configurations
 # ==========================================================
-INPUT_FILE = "/data1/zhengwenxuan/work2/data/S571.xlsx"
-FEATURE_DIR = "/data1/zhengwenxuan/work2/Pt/ism_outputs_eval/pt_files/"
-CHECKPOINT_PATH = "/data1/zhengwenxuan/work2/checkpoints/run70_epoch4_P0.549_S0.530.pt"
-OUTPUT_CSV = "S571_predictions_output.csv"
+PROJECT_ROOT = Path(__file__).resolve().parent
+INPUT_FILE = PROJECT_ROOT / "Data" / "S571.xlsx"
+FEATURE_DIR = PROJECT_ROOT / "Data" / "S571" / "pt_files"
+CHECKPOINT_PATH = PROJECT_ROOT / "checkpoints" / "result.pt"
+OUTPUT_CSV = PROJECT_ROOT / "S571output.csv"
 
 BATCH_SIZE = 64
 SEED = 2025
@@ -32,7 +34,7 @@ def main():
         INPUT_FILE,
         FEATURE_DIR,
         target="dTm",
-        pdb_col="pdb_id",
+        pdb_col="pdb_id_filled",
         mut_info_col="mut_info",
         mode="forward"
     )
@@ -66,8 +68,15 @@ def main():
     print(f"\n💾 Saving detailed prediction results to {OUTPUT_CSV}...")
 
 
-    results_df = pd.read_excel(INPUT_FILE)
+    # MutationDataset filters rows whose pdb_id or mut_info is missing.
+    # Save predictions against the exact rows that entered the model.
+    results_df = test_dataset.df.copy().reset_index(drop=True)
 
+    if len(results_df) != len(preds):
+        raise ValueError(
+            f"Prediction count mismatch: dataset={len(results_df)}, "
+            f"predictions={len(preds)}"
+        )
 
     results_df["Predicted_dTm"] = preds
 

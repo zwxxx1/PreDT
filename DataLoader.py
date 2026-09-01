@@ -5,7 +5,7 @@ from pathlib import Path
 
 class MutationDataset(Dataset):
     def __init__(self, metadata_file, pt_folder, target="dTm",
-                 pdb_col="pdb_id", mut_info_col="mut_info",
+                 pdb_col="pdb_id_filled", mut_info_col="mut_info",
                  mode="forward"):
         """
         mode:
@@ -19,6 +19,14 @@ class MutationDataset(Dataset):
         self.pdb_col = pdb_col
         self.mut_info_col = mut_info_col
         self.mode = mode
+
+        required_columns = [self.pdb_col, self.mut_info_col, self.target,
+                            "pH", "pos", "wt_seq", "mut_seq"]
+        missing_columns = [col for col in required_columns if col not in self.df.columns]
+        if missing_columns:
+            raise KeyError(
+                f"Missing required columns in {metadata_file}: {missing_columns}"
+            )
 
         # 过滤缺失
         self.df = self.df[self.df[self.pdb_col].notna() & self.df[self.mut_info_col].notna()]

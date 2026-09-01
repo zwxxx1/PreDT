@@ -3,25 +3,38 @@ from pathlib import Path
 import torch
 import esm
 
+
+PROJECT_ROOT = Path(__file__).resolve().parent
+DATA_DIR = PROJECT_ROOT / "Data"
+CHECKPOINT_DIR = PROJECT_ROOT / "checkpoints"
+ISM_WEIGHT_PATH = CHECKPOINT_DIR / "ism_pretrained.pth"
+INPUT_FILE = DATA_DIR / "S571.xlsx"
+FEATURE_DIR = DATA_DIR / "S571" / "pt_files"
+PDB_COLUMN = "pdb_id_filled"
+DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
 # ==========================================================
 # 1. Load ESM2 model
 # ==========================================================
-print("🔹 Loading ISM model ...")
+print(f"🔹 Loading ISM model on {DEVICE} ...")
 
 # 1️⃣ Load pretrained ESM model with the same architecture
 model, alphabet = esm.pretrained.load_model_and_alphabet("esm2_t33_650M_UR50D")
 
 # 2️⃣ Load your custom fine-tuned weights
-checkpoint = torch.load(
-    "../data/ism_t33_650M_uc30pdb/ism_t33_650M_uc30pdb.pth",
-    map_location="cuda"
-)
+if not ISM_WEIGHT_PATH.exists():
+    raise FileNotFoundError(
+        f"ISM checkpoint not found: {ISM_WEIGHT_PATH}. "
+        "Download it and save it as checkpoints/ism_pretrained.pth."
+    )
+
+checkpoint = torch.load(ISM_WEIGHT_PATH, map_location=DEVICE)
 
 # 3️⃣ Load weights into model
 model.load_state_dict(checkpoint, strict=False)
 
 # 4️⃣ Set model to evaluation mode and move to GPU
-model.eval().cuda()
+model.eval().to(DEVICE)
 
 # 5️⃣ Get batch converter
 batch_converter = alphabet.get_batch_converter()
@@ -43,7 +56,7 @@ def extract_features(seq, pdb_id, tag, save_dir):
         return False
 
     batch_labels, batch_strs, batch_tokens = batch_converter([(pdb_id, seq)])
-    batch_tokens = batch_tokens.cuda()
+    batch_tokens = batch_tokens.to(DEVICE)
 
     with torch.no_grad():
         results = model(batch_tokens, repr_layers=[33], return_contacts=True)
@@ -73,13 +86,16 @@ def extract_features(seq, pdb_id, tag, save_dir):
 def process_dataset(excel_path, save_dir, seen_wt):
     df = pd.read_excel(excel_path)
 
+    if PDB_COLUMN not in df.columns:
+        raise KeyError(f"Input file must contain the '{PDB_COLUMN}' column.")
+
     save_dir = Path(save_dir)
     save_dir.mkdir(parents=True, exist_ok=True)
 
     wt_count, mut_count = 0, 0
 
     for _, row in df.iterrows():
-        pdb_id = str(row["pdb_id"]).strip()
+        pdb_id = str(row[PDB_COLUMN]).strip()
         mut_info = str(row["mut_info"]).strip()
         wt_seq = str(row["wt_seq"]).strip()
         mut_seq = str(row["mut_seq"]).strip()
@@ -113,18 +129,15 @@ def count_wt_mut(pt_dir):
 # ==========================================================
 # 5. Run pipeline
 # ==========================================================
-train_excel = "../data/案例.xlsx"
-train_dir = "test2/pt_files"
-
 seen_wt = set()
 
-print("\n🚀 Generating training set features ...")
-train_wt, train_mut = process_dataset(train_excel, train_dir, seen_wt)
+print(f"\n🚀 Generating features for {INPUT_FILE.name} ...")
+train_wt, train_mut = process_dataset(INPUT_FILE, FEATURE_DIR, seen_wt)
 
-train_wt_all, train_mut_all = count_wt_mut(train_dir)
+train_wt_all, train_mut_all = count_wt_mut(FEATURE_DIR)
 
 print("\n" + "=" * 65)
-print("✅ Training set generation results:")
+print("✅ Feature generation results:")
 print(f"  Newly generated WT: {train_wt}, Mut: {train_mut}")
 print(f"  Current total WT: {train_wt_all}, Mut: {train_mut_all}")
 print("=" * 65)

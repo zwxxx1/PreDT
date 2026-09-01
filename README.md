@@ -1,98 +1,142 @@
 # PreDT: Sequence-Based Protein Thermal Stability Prediction via Implicit Structure Models
 
-PreDT predicts mutation-induced protein melting-temperature changes (ΔTm) from wild-type and mutant protein sequences. It uses an Implicit Structure Model (ISM) to obtain residue embeddings and contact maps, then combines graph convolution, Dual-Cross Attention, FiLM modulation, and pH information for prediction.
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![Python 3.13](https://img.shields.io/badge/python-3.13-blue.svg)](https://www.python.org/)
+[![PyTorch 2.6](https://img.shields.io/badge/PyTorch-2.6-red.svg)](https://pytorch.org/)
 
-## Environment
+**An end-to-end deep learning framework that accurately predicts mutation-induced protein stability changes (ΔTm) using only sequence data, bypassing the need for explicit 3D structures.**
 
-The released workflow was developed with:
+---
 
-* Python 3.13.2
-* PyTorch 2.6.0
-* PyTorch Geometric 2.6.1
-* CUDA-capable GPU for ISM feature extraction
+## 📖 Introduction
 
-Install the required Python packages:
+Predicting how amino acid substitutions affect protein thermal stability is a fundamental challenge in protein engineering and structural biology. Traditional structure-based methods often rely on computationally expensive tools such as AlphaFold2, while purely sequence-based methods struggle to capture critical spatial dependencies.
+
+**PreDT** bridges this gap. By utilizing a pre-trained Implicit Structure Model (ISM) to infer residue contact maps directly from wild-type and mutant sequences, PreDT extracts structural contexts without requiring experimentally resolved 3D coordinates. Powered by Graph Convolutional Networks (GCNs) and a Dual-Cross Attention mechanism, it fuses multi-scale features to predict stability changes.
+
+> 💡 **Visual Overview**
+>
+> ![architecture](assets/architecture.png)
+
+### ✨ Key Highlights
+
+* 🚀 **Sequence-In, Structure-Aware:** Eliminates the bottleneck of explicit 3D structure prediction by deriving implicit geometric contexts directly from sequences.
+* 🧠 **Synergistic Feature Fusion:** Employs Dual-Cross Attention to model local sequence-structure interactions and Feature-wise Linear Modulation to condition local mutations on the global structural environment.
+* ⚖️ **Thermodynamically Consistent:** Models forward and reverse mutation directions through paired wild-type and mutant representations.
+* 🏆 **Independent Evaluation:** Evaluated on the S571 independent benchmark.
+
+## 🛠️ Requirements & Installation
+
+### Environment Specifications
+
+Our model was implemented and tested under the following hardware and software configurations:
+
+* **OS**: Linux / Windows
+* **GPU**: NVIDIA GeForce RTX 3090 (24 GB)
+* **Python**: 3.13.2
+* **PyTorch**: 2.6.0
+* **PyTorch Geometric**: 2.6.1
+
+### Installation Guide
+
+We highly recommend using [Conda](https://docs.conda.io/en/latest/) to manage your environment and avoid dependency conflicts.
+
+**1. Clone the repository**
 
 ```bash
-pip install torch==2.6.0 torchvision torchaudio
+git clone https://github.com/xialab-ahu/PreDT.git
+cd PreDT
+```
+
+**2. Create and activate a virtual environment**
+
+```bash
+conda create -n PreDT python=3.13.2
+conda activate PreDT
+```
+
+**3. Install Core Deep Learning Libraries**
+
+⚠️ **Important:** Install `torch` and `torch_geometric` to match your local CUDA toolkit before installing the remaining dependencies. The following is an example for **CUDA 12.6**:
+
+```bash
+pip install torch==2.6.0 torchvision torchaudio --index-url https://download.pytorch.org/whl/cu126
 pip install torch_geometric==2.6.1
+```
+
+**4. Install remaining dependencies**
+
+```bash
 pip install -r requirements.txt
 ```
 
-## Repository structure
+---
+
+## 📁 Repository Structure
 
 ```text
 PreDT/
-├── Data/
-│   ├── S4346.xlsx            # Training/development dataset
-│   └── S571.xlsx             # Independent evaluation dataset
-├── checkpoints/
-│   ├── ism_pretrained.pth    # Download separately; see below
-│   └── result.pt             # Download separately; see below
-├── DataLoader.py             # Dataset loading and batch collation
-├── Eval.py                   # Evaluation loop and metric reporting
-├── extract.py                # ISM feature extraction for S571
-├── metrics.py                # Regression and three-class evaluation metrics
-├── model.py                  # PreDT model definition
-├── requirements.txt          # Remaining Python dependencies
-├── evaluate.py               # Evaluation and prediction
-├── utils.py                  # Graph and device utilities
+├── Data/                    # Training and evaluation datasets
+│   ├── S4346.xlsx           # Training/development dataset
+│   └── S571.xlsx            # Independent evaluation dataset
+├── checkpoints/             # Place downloaded model weights here
+│   ├── ism_pretrained.pth   # Upstream ISM checkpoint
+│   └── result.pt            # Trained PreDT checkpoint
+├── DataLoader.py            # Dataset loading and batch collation
+├── Eval.py                  # Evaluation loop
+├── extract.py               # ISM feature extraction for S571
+├── evaluate.py              # PreDT evaluation and prediction
+├── metrics.py               # Regression and classification metrics
+├── model.py                 # PreDT architecture definition
+├── requirements.txt         # Remaining Python dependencies
+├── utils.py                 # Graph construction and utility functions
 └── README.md
 ```
 
-`Data` uses an uppercase **D**. Keep this capitalization unchanged when running on Linux.
+> **Note:** `Data` uses an uppercase **D**. Keep this capitalization unchanged when running on Linux.
 
-## Model weights
+### Step 1: Download Model Weights
 
-Two weights are required and are intentionally hosted outside the code repository.
+Before running the pipeline, download the two required model weights and place them in `checkpoints/`.
 
-1. Download the upstream ISM weight `ism_t33_650M_uc30pdb` from [Hugging Face](https://huggingface.co/jozhang97/ism_t33_650M_uc30pdb), rename it to `ism_pretrained.pth`, and save it as:
+* Download the upstream ISM checkpoint (`ism_t33_650M_uc30pdb`) from Hugging Face:
+  👉 **[jozhang97/ism_t33_650M_uc30pdb](https://huggingface.co/jozhang97/ism_t33_650M_uc30pdb)**
+* Rename the downloaded ISM weight file to `ism_pretrained.pth`.
+* Download the trained PreDT checkpoint:
+  👉 **[WWNNNNN11/PreDT](https://huggingface.co/WWNNNNN11/PreDT)**
+* Save the PreDT checkpoint as `result.pt`.
 
-   ```text
-   checkpoints/ism_pretrained.pth
-   ```
+```text
+checkpoints/
+├── ism_pretrained.pth
+└── result.pt
+```
 
-2. Download the trained PreDT checkpoint [`result.pt`](https://huggingface.co/WWNNNNN11/PreDT/resolve/main/result.pt) from the [PreDT model repository](https://huggingface.co/WWNNNNN11/PreDT), and save it as:
+### Step 2: Prepare Input Data Format
 
-   ```text
-   checkpoints/result.pt
-   ```
+The released evaluation workflow uses `Data/S571.xlsx`. The input spreadsheet must contain the following columns and data types:
 
-## Input data
+| name | wt_seq | mut_seq | pH | dTm | pdb_id_filled | mut_info | pos | fr1 | to1 |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| P19873 | SSCPGKSS... | SSCPGKSS... | 2.5 | 1.2 | P19873 | R50A | 50 | R | A |
 
-The released evaluation workflow uses `Data/S571.xlsx`. It requires these columns:
+`pos` is one-based: `wt_seq[pos - 1]` should equal `fr1`, and `mut_seq[pos - 1]` should equal `to1`.
 
-| Column | Description |
-| --- | --- |
-| `wt_seq` | Wild-type amino-acid sequence |
-| `mut_seq` | Mutant amino-acid sequence |
-| `pH` | Experimental pH |
-| `dTm` | Experimental melting-temperature change |
-| `pdb_id_filled` | Protein identifier used to name feature files |
-| `mut_info` | Mutation identifier, for example `R50A` |
-| `pos` | One-based mutation position |
+### Step 3: Extract and Save Features
 
-For each row, `wt_seq[pos - 1]` should match the wild-type residue and `mut_seq[pos - 1]` the mutant residue.
-
-## Reproducing S571 evaluation
-
-### 1. Generate ISM features
-
-After placing `ism_pretrained.pth` in `checkpoints/`, run:
+Run the feature extraction script after placing the ISM weight in `checkpoints/`:
 
 ```bash
 python extract.py
 ```
 
-The script reads `Data/S571.xlsx` and writes wild-type and mutant feature files to:
+> **Output details:** The script reads `Data/S571.xlsx` and generates PyTorch tensor files (`.pt`) in `Data/S571/pt_files/`. It creates separate wild-type (`{pdb_id}_wt.pt`) and mutant (`{pdb_id}_{mut_info}.pt`) files. Each file contains:
+>
+> * `sequence`: The amino-acid sequence.
+> * `residue_features`: Extracted residue-level embeddings `[L, d]`.
+> * `contacts`: The inferred residue-residue contact map `[L, L]`.
 
-```text
-Data/S571/pt_files/
-```
-
-Each feature file contains the input sequence, residue-level embeddings, and an ISM-derived contact map.
-
-### 2. Run PreDT prediction
+### Step 4: Run Inference and Output Results
 
 After placing `result.pt` in `checkpoints/`, run:
 
@@ -100,17 +144,8 @@ After placing `result.pt` in `checkpoints/`, run:
 python evaluate.py
 ```
 
-The script reads `Data/S571.xlsx` and `Data/S571/pt_files/`, then writes predictions to:
+The script evaluates PreDT on `Data/S571.xlsx` using the generated features and writes the prediction table to:
 
 ```text
 S571output.csv
 ```
-
-The output preserves the valid input rows and adds the `Predicted_dTm` column.
-
-## Notes
-
-* The repository uses paths relative to its root directory and does not depend on machine-specific absolute paths.
-* ISM feature extraction uses CUDA when available and falls back to CPU otherwise; a CUDA GPU is strongly recommended for practical runtime.
-* PreDT is intended for single amino-acid substitutions with valid sequence-position annotations.
-
